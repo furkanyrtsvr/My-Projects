@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -13,6 +14,46 @@ using Microsoft.Win32;
 
 namespace PilTakip
 {
+    public static class StartupRegistration
+    {
+        // Use the registry provider outside the launching process's virtualized HKCU view.
+        static string Key { get { return System.Security.Principal.WindowsIdentity.GetCurrent().User.Value + @"\Software\Microsoft\Windows\CurrentVersion\Run"; } }
+        static ManagementBaseObject Call(string method, string name, string value)
+        {
+            var scope = new ManagementScope(@"\\.\root\default");
+            scope.Options.Impersonation = ImpersonationLevel.Impersonate;
+            scope.Options.Timeout = TimeSpan.FromSeconds(8);
+            using (var provider = new ManagementClass(scope, new ManagementPath("StdRegProv"), null))
+            using (var input = provider.GetMethodParameters(method))
+            {
+                input["hDefKey"] = 0x80000003u; // HKEY_USERS, restricted to this user's SID
+                input["sSubKeyName"] = Key;
+                if (name != null) input["sValueName"] = name;
+                if (value != null) input["sValue"] = value;
+                var output = provider.InvokeMethod(method, input, new InvokeMethodOptions { Timeout = TimeSpan.FromSeconds(8) });
+                uint result = Convert.ToUInt32(output["ReturnValue"]);
+                if (result != 0 && result != 2 && result != 3) { output.Dispose(); throw new System.ComponentModel.Win32Exception((int)result); }
+                return output;
+            }
+        }
+        public static string Read(string name)
+        {
+            using (var result = Call("GetStringValue", name, null)) return Convert.ToUInt32(result["ReturnValue"]) == 0 ? result["sValue"] as string : null;
+        }
+        public static string Command(string exe) { return "\"" + exe + "\" --background"; }
+        public static void Configure(bool enabled, string exe)
+        {
+            if (enabled)
+            {
+                using (var result = Call("CreateKey", null, null)) { }
+                using (var result = Call("SetStringValue", "ChargeTrail", Command(exe))) { }
+                if (!string.Equals(Read("ChargeTrail"), Command(exe), StringComparison.Ordinal)) throw new IOException("Windows startup registration could not be verified.");
+            }
+            else { using (var result = Call("DeleteValue", "ChargeTrail", null)) { } }
+            using (var result = Call("DeleteValue", "PilTakip", null)) { }
+            if (!enabled && (Read("ChargeTrail") != null || Read("PilTakip") != null)) throw new IOException("Windows startup removal could not be verified.");
+        }
+    }
     // Buffer nested layouts so their backgrounds and children paint as one update.
     public class BufferedPanel : Panel
     {
@@ -82,6 +123,21 @@ namespace PilTakip
             if (!d.Manual) return false;
             d.Enabled = false; d.ActiveUntil = 0;
             return state.Devices.Remove(d);
+        }
+    }
+    public static class DeviceCatalog
+    {
+        public static void Apply(State state, IEnumerable<DeviceInfo> found, Dictionary<IntPtr, TrackedDevice> handles)
+        {
+            foreach (var d in state.Devices) d.Present = false;
+            handles.Clear();
+            foreach (var info in found)
+            {
+                var d = state.Devices.FirstOrDefault(x => string.Equals(x.Id, info.Id, StringComparison.OrdinalIgnoreCase));
+                if (d == null) { d = new TrackedDevice { Id = info.Id, Name = info.Name.Trim(), Kind = info.Kind, Connection = info.Transport }; d.Run = Records.Fresh(d, state.IdleSeconds); state.Devices.Add(d); }
+                d.Present = true; handles[info.Handle] = d;
+            }
+            foreach (var d in state.Devices.Where(x => !x.Present)) d.ActiveUntil = 0;
         }
     }
     public class MainForm : Form
@@ -162,7 +218,7 @@ namespace PilTakip
                 navigation[target] = b;
                 side.Controls.Add(b); y += 59;
             }
-            var bottom = TextLabel("CHARGE. USE. REMEMBER.\n\nv2.0.2  /  Local & private", 8, Color.FromArgb(155, 177, 165));
+            var bottom = TextLabel("CHARGE. USE. REMEMBER.\n\nv2.0.3  /  Local & private", 8, Color.FromArgb(155, 177, 165));
             bottom.AutoSize = false; bottom.Dock = DockStyle.Bottom; bottom.Height = 92; bottom.Padding = new Padding(24, 12, 0, 0); side.Controls.Add(bottom);
             shell.Controls.Add(side, 0, 0);
             var right = new BufferedLayout { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(30, 22, 30, 12), Margin = Padding.Empty };
@@ -310,7 +366,7 @@ namespace PilTakip
         void ResetDevice(TrackedDevice d)
         {
             if (!Confirm(d.Name + " için mevcut süre sıfırlansın mı?\n\nKaydedilmemiş süre silinir. Kayıtlar arşivi ve kullanım notların korunur. Sayaç duraklatılmış başlayacak.", "Reset the current time for " + d.Name + "?\n\nUnsaved time will be discarded. Saved records and your usage notes stay intact. The tracker will be paused.")) return;
-            TickCounters(); Records.Reset(d, state.IdleSeconds); Persist(); UpdateLive();
+            TickCounters(); if (!Checkpoint("before-reset")) return; Records.Reset(d, state.IdleSeconds); Persist(); UpdateLive();
         }
         bool ConfirmManualDelete(TrackedDevice d)
         {
@@ -319,7 +375,7 @@ namespace PilTakip
         void DeleteManual(TrackedDevice d)
         {
             if (!ConfirmManualDelete(d)) return;
-            TickCounters(); Records.RemoveManual(state, d); Persist(); BuildPage();
+            TickCounters(); if (!Checkpoint("before-delete")) return; Records.RemoveManual(state, d); Persist(); BuildPage();
         }
         void SaveRecord(TrackedDevice d)
         {
@@ -458,7 +514,7 @@ namespace PilTakip
                 }
                 dialog.Controls.Add(layout); dialog.AcceptButton = save; dialog.CancelButton = cancel;
                 var result = dialog.ShowDialog(this);
-                if (result == DialogResult.Abort) { TickCounters(); Records.RemoveManual(state, d); Persist(); BuildPage(); return; }
+                if (result == DialogResult.Abort) { TickCounters(); if (!Checkpoint("before-delete")) return; Records.RemoveManual(state, d); Persist(); BuildPage(); return; }
                 if (result != DialogResult.OK || string.IsNullOrWhiteSpace(name.Text)) return;
                 d.Name = name.Text.Trim(); d.Connection = ((Choice)link.SelectedItem).Value; d.Pinned = pin.Checked;
                 if (d.Run.Ended == null) { d.Run.Name = d.Name; d.Run.Connection = d.Connection; }
@@ -496,6 +552,7 @@ namespace PilTakip
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "ChargeTrail"); updating = true; startup.Checked = IsStartup(); updating = false; }
             };
             body.Controls.Add(startup);
+            var dataPath = TextLabel(T("Kayıt konumu: ", "Data location: ") + Storage.Folder, 9, Brand.Muted); dataPath.MaximumSize = new Size(780, 0); dataPath.Margin = new Padding(0, 0, 0, 18); body.Controls.Add(dataPath);
             body.Controls.Add(TextLabel(T("Etkinlik penceresi (sonraki ölçümler için, saniye)", "Activity window (for future measurements, seconds)"), 10, Brand.Ink, true));
             var idle = new NumericUpDown { Minimum = 1, Maximum = 600, Value = Math.Max(1, Math.Min(600, state.IdleSeconds)), Width = 100, Margin = new Padding(0, 10, 0, 24) };
             idle.ValueChanged += delegate { state.IdleSeconds = (int)idle.Value; Persist(); }; body.Controls.Add(idle);
@@ -507,22 +564,20 @@ namespace PilTakip
         }
         bool IsStartup()
         {
-            using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) return key != null && (key.GetValue("PilTakip") != null || key.GetValue("ChargeTrail") != null);
+            try { return StartupRegistration.Read("ChargeTrail") != null || StartupRegistration.Read("PilTakip") != null; }
+            catch (Exception ex) { error = T("Windows açılış kaydı okunamadı: ", "Could not read Windows startup registration: ") + ex.Message; return false; }
         }
         void SetStartup(bool enabled)
         {
             if (updating) return;
-            using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+            string installFolder = Path.GetDirectoryName(Storage.DefaultFolder);
+            string target = Path.Combine(installFolder, "ChargeTrail.exe");
+            if (enabled)
             {
-                if (enabled)
-                {
-                    Directory.CreateDirectory(Storage.Folder); string target = Path.Combine(Storage.Folder, "ChargeTrail.exe");
-                    if (!string.Equals(Application.ExecutablePath, target, StringComparison.OrdinalIgnoreCase)) File.Copy(Application.ExecutablePath, target, true);
-                    key.SetValue("ChargeTrail", "\"" + target + "\" --background");
-                }
-                else key.DeleteValue("ChargeTrail", false);
-                key.DeleteValue("PilTakip", false);
+                Directory.CreateDirectory(installFolder);
+                if (!string.Equals(Application.ExecutablePath, target, StringComparison.OrdinalIgnoreCase)) File.Copy(Application.ExecutablePath, target, true);
             }
+            StartupRegistration.Configure(enabled, target);
         }
         void UpdateTray()
         {
@@ -540,10 +595,13 @@ namespace PilTakip
             var registrations = new ushort[] { 2, 6, 4, 5, 8 }.Select(u => new Native.RawRegistration { Page = 1, Usage = u, Flags = 0x2100, Target = Handle }).ToArray();
             if (!Native.RegisterRawInputDevices(registrations, (uint)registrations.Length, (uint)Marshal.SizeOf(typeof(Native.RawRegistration)))) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             Scan(); timer.Start(); UpdateLive();
+            if (string.Equals(Storage.Folder, Storage.DefaultFolder, StringComparison.OrdinalIgnoreCase) && IsStartup())
+                try { SetStartup(true); } catch (Exception ex) { error = T("Windows açılış kaydı güncellenemedi: ", "Could not update Windows startup registration: ") + ex.Message; }
         }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e); if (background) Hide();
+            if (Storage.Migrated) { footer.Text = T("Önceki kayıtlar yeni kalıcı veri klasörüne taşındı.", "Previous records were moved to the shared persistent data folder."); Storage.Migrated = false; }
             if (Storage.Warning != null) MessageBox.Show(this, T("Ana kayıt okunamadı; son yedek kurtarıldı. Hasarlı dosya korundu.", "The main data file could not be read. The latest backup was recovered; the damaged file was preserved."), "ChargeTrail");
         }
         protected override void WndProc(ref Message m)
@@ -572,14 +630,7 @@ namespace PilTakip
             TickCounters();
             try
             {
-                var found = Native.Enumerate(); foreach (var d in state.Devices) d.Present = false; handles.Clear();
-                foreach (var info in found)
-                {
-                    var d = state.Devices.FirstOrDefault(x => string.Equals(x.Id, info.Id, StringComparison.OrdinalIgnoreCase));
-                    if (d == null) { d = new TrackedDevice { Id = info.Id, Name = info.Name.Trim(), Kind = info.Kind, Connection = info.Transport }; d.Run = Records.Fresh(d, state.IdleSeconds); state.Devices.Add(d); }
-                    d.Present = true; handles[info.Handle] = d;
-                }
-                foreach (var d in state.Devices.Where(x => !x.Present)) d.ActiveUntil = 0;
+                DeviceCatalog.Apply(state, Native.Enumerate(), handles);
                 error = "";
             }
             catch { foreach (var d in state.Devices) { d.Present = false; d.ActiveUntil = 0; } handles.Clear(); error = T("Cihaz listesi okunamadı. Listeyi yenile ile tekrar dene.", "Could not read devices. Try Refresh list."); }
@@ -613,6 +664,12 @@ namespace PilTakip
         {
             try { Storage.Save(state); if (error.StartsWith("Kayıt") || error.StartsWith("Could not save")) error = ""; return true; }
             catch { error = T("Kayıt yazılamadı. Disk alanını ve kayıt klasörünü kontrol et.", "Could not save data. Check disk space and the data folder."); footer.Text = error; footer.ForeColor = Color.Firebrick; return false; }
+        }
+        bool Checkpoint(string reason)
+        {
+            if (!Persist()) return false;
+            try { Storage.BackupBeforeChange(reason); return true; }
+            catch (Exception ex) { error = T("Güvenlik yedeği yazılamadı; işlem uygulanmadı: ", "Could not create a safety backup; the change was cancelled: ") + ex.Message; UpdateLive(); return false; }
         }
         public static string Duration(double seconds) { long n = (long)Math.Max(0, seconds); return string.Format("{0:00}:{1:00}:{2:00}", n / 3600, n / 60 % 60, n % 60); }
         public static string LocalDate(string value) { DateTime d; return DateTime.TryParse(value, null, DateTimeStyles.RoundtripKind, out d) ? d.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "—"; }

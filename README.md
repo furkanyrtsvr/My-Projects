@@ -74,7 +74,13 @@ Closing the window with X hides ChargeTrail to the system tray and keeps counter
 
 The application works locally and makes no network requests. It stores device names/identities, durations, settings and the notes you enter. Raw Input processing uses the source device identity; it does not store typed text, key contents or mouse coordinates.
 
-Data lives in `%LOCALAPPDATA%\PilTakip\tests.json`. The legacy folder name is preserved so existing users keep their records. Writes occur every five seconds and when relevant settings change, using atomic replacement and a `.bak` backup. A damaged main file can be recovered from that backup. Abrupt termination can lose the time since the latest write. Startup installs a copy at `%LOCALAPPDATA%\PilTakip\ChargeTrail.exe` for the current user.
+Since v2.0.3, data lives in **Documents → ChargeTrail → Data → tests.json**, using Windows' configured Documents folder. This may be a OneDrive Documents folder if Windows redirects it there. Settings shows the full data path. The application makes no network requests, but any synchronization configured for that folder is handled independently by Windows/OneDrive.
+
+On first migration, the app looks for legacy `%LOCALAPPDATA%\PilTakip` data and packaged-launcher cache copies, preferring a file with recorded measurements over an empty setup. Original migration files are copied into `MigrationBackups`. Once the new store exists, it remains authoritative: restarting never imports an older copy over your current measurements.
+
+Writes occur every five seconds and when relevant settings change, using atomic replacement and a `.bak` backup. Hourly safety snapshots and backups before Reset/Delete are kept in `Data\Backups`. Missing main files can be recovered from a valid snapshot; an initialized store with no recoverable files reports an error instead of silently starting at zero. Abrupt termination can still lose the time since the latest write.
+
+Startup installs a copy at **Documents → ChargeTrail → ChargeTrail.exe** for the current user. Registration is written and read back through the Windows registry provider for that user's SID, so the actual Windows startup command is verified rather than relying on a launcher's virtualized registry view. This does not add a service or require administrator access.
 
 To remove the app, disable Start with Windows, select Stop tracking and exit in the tray, confirm, and remove the executable copies. If the tray icon is hidden, reopen the EXE first. Remove the local data folder separately only if you want to erase your journal.
 
@@ -106,3 +112,7 @@ Tab navigation keeps the sidebar and language selector alive, buffers nested lay
 ## v2.0.2
 
 Adds confirmed Reset on Overview cards, deletion of manual trackers, a background-only interface-close action and confirmation before fully stopping the tracker. Reset and deletion preserve saved records. Existing data remains compatible.
+
+## v2.0.3
+
+Fixes startup launching an older executable and reading a different data store. Introduces a shared Documents data location, legacy recovery, hourly/pre-change snapshots and verification of the real Windows startup registration. Unplugging USB devices retains their names, pinned cards, saved measurements and tracker settings; an absent interface is marked unavailable. Reconnecting the same Windows identity resumes that entry. A different USB port can still expose a different Windows identity.

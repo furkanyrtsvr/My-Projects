@@ -63,9 +63,47 @@ namespace PilTakip
     }
     public static class Storage
     {
-        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PilTakip");
+        public static readonly string DefaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "ChargeTrail", "Data");
+        public static string Folder = DefaultFolder;
         public static string DataPath { get { return Path.Combine(Folder, "tests.json"); } }
         public static string Warning;
+        public static bool Migrated;
+        static bool HasMeasurements(State s)
+        {
+            return s.History.Count > 0 || s.Devices.Any(d => d.Run.PcSeconds > 0 || d.Run.VisibleSeconds > 0 || d.Run.ActiveSeconds > 0);
+        }
+        public static State SelectLegacy(IEnumerable<string> paths)
+        {
+            State first = null;
+            foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!File.Exists(path) && !File.Exists(path + ".bak")) continue;
+                State s;
+                try { s = Read(path); }
+                catch { try { s = Read(path + ".bak"); } catch { continue; } }
+                if (first == null) first = s;
+                if (HasMeasurements(s)) return s;
+            }
+            return first;
+        }
+        static State MigrateLegacy()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var candidates = new List<string> { Path.Combine(local, "PilTakip", "tests.json") };
+            string packages = Path.Combine(local, "Packages");
+            if (Directory.Exists(packages))
+                foreach (string package in Directory.EnumerateDirectories(packages))
+                    candidates.Add(Path.Combine(package, "LocalCache", "Local", "PilTakip", "tests.json"));
+            var state = SelectLegacy(candidates);
+            if (state == null) return null;
+            string backupFolder = Path.Combine(Folder, "MigrationBackups", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-ffff"));
+            Directory.CreateDirectory(backupFolder);
+            int index = 0;
+            foreach (string file in candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+                File.Copy(file, Path.Combine(backupFolder, (++index).ToString("00") + "-tests.json"));
+            Save(state); Migrated = true;
+            return state;
+        }
         public static State Read(string path)
         {
             using (var f = File.OpenRead(path))
@@ -78,7 +116,21 @@ namespace PilTakip
         }
         public static State Load()
         {
-            if (!File.Exists(DataPath) && !File.Exists(DataPath + ".bak")) return new State();
+            if (!File.Exists(DataPath) && !File.Exists(DataPath + ".bak"))
+            {
+                if (Directory.Exists(Path.Combine(Folder, "Backups")))
+                {
+                    foreach (string snapshot in Directory.EnumerateFiles(Path.Combine(Folder, "Backups"), "*.json").OrderByDescending(x => x))
+                        try { var recovered = Read(snapshot); Save(recovered); Warning = "A safety snapshot was recovered."; return recovered; } catch { }
+                }
+                if (string.Equals(Folder, DefaultFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    var migrated = MigrateLegacy();
+                    if (migrated != null) return migrated;
+                }
+                if (File.Exists(Path.Combine(Folder, "initialized"))) throw new InvalidDataException("ChargeTrail kayıtları bulunamadı. Veri klasörü: " + Folder);
+                return new State();
+            }
             try { return Read(DataPath); }
             catch
             {
@@ -100,6 +152,15 @@ namespace PilTakip
             }
             if (File.Exists(DataPath)) File.Replace(temp, DataPath, DataPath + ".bak");
             else File.Move(temp, DataPath);
+            if (!File.Exists(Path.Combine(Folder, "initialized"))) File.WriteAllText(Path.Combine(Folder, "initialized"), "ChargeTrail persistent data");
+            string hourly = Path.Combine(Folder, "Backups", DateTime.UtcNow.ToString("yyyyMMdd-HH") + ".json");
+            if (!File.Exists(hourly)) { Directory.CreateDirectory(Path.GetDirectoryName(hourly)); File.Copy(DataPath, hourly); }
+        }
+        public static void BackupBeforeChange(string reason)
+        {
+            if (!File.Exists(DataPath)) return;
+            string snapshots = Path.Combine(Folder, "Backups"); Directory.CreateDirectory(snapshots);
+            File.Copy(DataPath, Path.Combine(snapshots, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-ffff") + "-" + reason + ".json"));
         }
     }
     public class DeviceInfo
@@ -396,7 +457,44 @@ namespace PilTakip
                     var read = (State)serializer.ReadObject(stream);
                     Check(read.ManualInitialized && !read.Devices.Any(x => x.Manual) && read.History.Count == 1, "deleted manual stays absent after reload");
                 }
-                File.WriteAllText(output, "PASS: 30 checks\r\nNative devices: " + found.Count + "\r\n" + string.Join("\r\n", found.Select(x => x.Name + " | " + x.Kind + " | " + x.Transport + " | " + x.Id)), Encoding.UTF8);
+                var unplugged = new State { ManualInitialized = true, DashboardInitialized = true };
+                var physical = new TrackedDevice { Id = "usb:test", Name = "My keyboard", Kind = "Klavye", Pinned = true, Enabled = true, Present = true, Run = new TestRun { VisibleSeconds = 120, ActiveSeconds = 30 } };
+                unplugged.Devices.Add(physical); var manualUnplugged = unplugged.AddManual("Manual mouse"); manualUnplugged.Enabled = true; manualUnplugged.Run.PcSeconds = 100;
+                var map = new Dictionary<IntPtr, TrackedDevice>();
+                DeviceCatalog.Apply(unplugged, new DeviceInfo[0], map);
+                Check(unplugged.Devices.Contains(physical) && physical.Name == "My keyboard" && physical.Pinned && physical.Enabled && !physical.Present && physical.Run.VisibleSeconds == 120 && physical.Run.ActiveSeconds == 30, "all USB devices unplugged retain identity pins names and measurements");
+                Counter.Advance(manualUnplugged, 0, 10, false); Check(manualUnplugged.Run.PcSeconds == 110, "manual counting unaffected by unplugging all USB");
+                DeviceCatalog.Apply(unplugged, new[] { new DeviceInfo { Id = "USB:TEST", Name = "Generic keyboard", Kind = "Klavye", Handle = new IntPtr(77) } }, map);
+                Check(unplugged.Devices.Count == 2 && map[new IntPtr(77)] == physical && physical.Present && physical.Name == "My keyboard" && physical.Run.VisibleSeconds == 120, "replug resumes same interface without resetting or duplicating");
+                string originalFolder = Storage.Folder;
+                try
+                {
+                    Storage.Folder = Path.Combine(Path.GetTempPath(), "ChargeTrail-storage-check-" + Guid.NewGuid().ToString("N"));
+                    Storage.Save(new State { ManualInitialized = true });
+                    string emptyLegacy = Storage.DataPath;
+                    string goodLegacy = Path.Combine(Storage.Folder, "legacy-measured.json");
+                    using (var file = File.Create(goodLegacy)) new DataContractJsonSerializer(typeof(State)).WriteObject(file, unplugged);
+                    var selected = Storage.SelectLegacy(new[] { emptyLegacy, goodLegacy });
+                    Check(selected.Devices.Count == 2 && selected.Devices.First(x => x.Manual).Run.PcSeconds == 110, "migration prefers measured data over empty setup");
+                    Storage.Save(selected); var reloaded = Storage.Load();
+                    Check(reloaded.Devices.Count == 2 && reloaded.Devices.First(x => x.Manual).Run.PcSeconds == 110, "persistent store reload preserves counters");
+                    Storage.BackupBeforeChange("before-reset");
+                    string snapshot = Directory.GetFiles(Path.Combine(Storage.Folder, "Backups"), "*before-reset.json").Single();
+                    Records.Reset(selected.Devices.First(x => x.Manual), 60); Storage.Save(selected);
+                    Check(Storage.Read(snapshot).Devices.First(x => x.Manual).Run.PcSeconds == 110, "pre-reset snapshot preserves original measurement");
+                    File.WriteAllText(Storage.DataPath, "corrupt"); Storage.Warning = null;
+                    Check(Storage.Load().Devices.First(x => x.Manual).Run.PcSeconds == 110 && Storage.Warning != null, "corrupt main store recovers previous state");
+                    File.Delete(Storage.DataPath); File.Delete(Storage.DataPath + ".bak");
+                    Check(Storage.Load().Devices.First(x => x.Manual).Run.PcSeconds == 110, "missing main and backup recover safety snapshot");
+                    File.Delete(Storage.DataPath); if (File.Exists(Storage.DataPath + ".bak")) File.Delete(Storage.DataPath + ".bak");
+                    foreach (string file in Directory.GetFiles(Path.Combine(Storage.Folder, "Backups"))) File.Delete(file);
+                    Directory.Delete(Path.Combine(Storage.Folder, "Backups"));
+                    bool guarded = false; try { Storage.Load(); } catch (InvalidDataException) { guarded = true; }
+                    Check(guarded, "existing installation never silently initializes after loss of all records");
+                }
+                finally { Storage.Folder = originalFolder; Storage.Warning = null; }
+                Check(StartupRegistration.Command(@"C:\Program Files\ChargeTrail\ChargeTrail.exe") == "\"C:\\Program Files\\ChargeTrail\\ChargeTrail.exe\" --background", "startup executable paths with spaces are quoted");
+                File.WriteAllText(output, "PASS: 40 checks\r\nNative devices: " + found.Count + "\r\n" + string.Join("\r\n", found.Select(x => x.Name + " | " + x.Kind + " | " + x.Transport + " | " + x.Id)), Encoding.UTF8);
             }
             catch (Exception ex) { File.WriteAllText(output, ex.ToString(), Encoding.UTF8); Environment.ExitCode = 1; }
         }

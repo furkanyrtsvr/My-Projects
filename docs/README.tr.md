@@ -10,6 +10,16 @@ v2.0.1 sekme geçişindeki titremeyi düzeltir: menü ve dil seçici yerinde kal
 
 Windows 10/11 x64 için cihaz kullanım ve şarj günlüğü. Tek EXE, Türkçe/İngilizce arayüz, yerel kayıt. Python veya .NET SDK gerektirmez; Windows .NET Framework 4.8 kullanır.
 
+## v2.0.3 — Açılış ve kayıtların korunması
+
+Veriler artık Windows'un **Belgeler → ChargeTrail → Data** klasöründe tutulur; tam yol Ayarlar'da görünür. Belgeler OneDrive'a yönlendirilmişse bu konum OneDrive altında olabilir. Uygulamanın kendisi ağa veri göndermez; klasör eşitlemesi Windows/OneDrive ayarlarından bağımsız yürütülür.
+
+Eski AppData kayıtları ve paketli başlatıcının önbelleğindeki kopyaları ilk geçişte aranır. Boş kurulum yerine ölçüm içeren dosya tercih edilir ve eski dosyalar MigrationBackups altında korunur. Yeni veri dosyası oluştuktan sonra eski kopyalar onun üzerine aktarılmaz.
+
+Saatlik güvenlik yedekleri ve Sıfırla/Sil öncesi yedekler Data içindeki Backups klasörüne yazılır. Kayıt dosyaları kaybolmuşsa uygun yedek aranır; önceden kurulmuş bir veri klasöründe kurtarılabilecek dosya yoksa sessizce sıfırlamak yerine hata gösterilir.
+
+Windows ile başlat ayarı, Windows'un gerçek kayıt sağlayıcısıyla doğrulanır. Açılış kopyası **Belgeler → ChargeTrail → ChargeTrail.exe** konumuna kurulur. USB'leri çıkarmak kayıtları silmez; cihaz yalnızca görünmüyor/bekleniyor durumuna geçer. Farklı USB portu farklı Windows kimliği verebilir.
+
 ## v2.0.2 — Sıfırlama, silme ve güvenli arka plan
 
 - Genel bakıştaki **Sıfırla**, kaydetmeden de süreyi sıfırlar. Önce onay çıkar ve varsayılan seçim Hayır'dır. Sıfırlama sonrası sayaç duraklatılmış olur; notlar, Hz ve kaydedilmiş sonuçlar korunur.
@@ -42,9 +52,9 @@ Pil yüzdesi, otomatik pil bitişi/şarj algılama ve kesin pil kapasitesi ölç
 
 ## Arka plan ve veriler
 
-**Ayarlar ve rehber > Windows ile arka planda başlat** açıkken mevcut kullanıcının oturum açılışında devam eder. Seçenek başlangıçta kapalıdır. EXE `%LOCALAPPDATA%\PilTakip\ChargeTrail.exe` konumuna kopyalanır. X düğmesi pencereyi tepsiye alır; **Takibi durdur ve çık**, onaydan sonra işlemi tamamen kapatır. **Arayüzü kapat · takip sürer** ise pencereyi ve simgeyi gizleyip saymaya devam eder. İşlem çalışmıyorken PC açık olsa da süre sonradan eklenmez.
+**Ayarlar ve rehber > Windows ile arka planda başlat** açıkken mevcut kullanıcının oturum açılışında devam eder. Seçenek başlangıçta kapalıdır. EXE **Belgeler → ChargeTrail → ChargeTrail.exe** konumuna kopyalanır. X düğmesi pencereyi tepsiye alır; **Takibi durdur ve çık**, onaydan sonra işlemi tamamen kapatır. **Arayüzü kapat · takip sürer** ise pencereyi ve simgeyi gizleyip saymaya devam eder. İşlem çalışmıyorken PC açık olsa da süre sonradan eklenmez.
 
-Mevcut sürümden geçişte eski veri klasörü korunur: `%LOCALAPPDATA%\PilTakip\tests.json`. Eski süreler ve kayıtlar aktarılır; takip açık cihazlar ve manuel sayaçlar ilk açılışta ana ekrana sabitlenir. Yerel JSON 5 saniyede bir atomik yazılır ve önceki kayıt `.bak` dosyasında tutulur. Bozuk ana dosya varsa yedekten kurtarılır; hasarlı dosya korunur. Ani kapanmada son kayıttan sonraki süre kaybolabilir. İnternet kullanılmaz.
+Mevcut sürümden geçişte `%LOCALAPPDATA%\PilTakip\tests.json` içindeki eski süreler ve kayıtlar yukarıda açıklanan kalıcı Belgeler klasörüne taşınır. Takip açık cihazlar ve manuel sayaçlar ilk geçişte ana ekrana sabitlenir. JSON 5 saniyede bir atomik yazılır; önceki kayıt `.bak` dosyasında tutulur. Ani kapanmada son kayıttan sonraki süre kaybolabilir.
 
 Kaldırmak için önce Windows ile başlat seçeneğini kapatın, tepsiden çıkın ve EXE dosyalarını silin. Geçmişi de silmek isterseniz yerel veri klasörünü ayrıca kaldırabilirsiniz.
 
@@ -52,6 +62,6 @@ Kaldırmak için önce Windows ile başlat seçeneğini kapatın, tepsiden çık
 
 `./build.ps1`, Windows Framework C# derleyicisiyle `bin/ChargeTrail.exe` üretir. Logo kaynağı `assets/ChargeTrail.svg`, EXE simgesi `assets/ChargeTrail.ico` dosyalarıdır.
 
-`ChargeTrail.exe --self-test selftest.log` 30 sayaç, kayıt, not, CSV, silme/sıfırlama ve uyumluluk kontrolünü çalıştırır. `ChargeTrail.exe --integration-test integration.log` ayrı geçici klasörde gerçek formun ileti döngüsüyle arka plan sayımı, kalıcı kayıt ve yedek kurtarma kontrollerini çalıştırır; TR/EN ekranlarını `ui-preview` altına render eder. Kullanıcı verilerini değiştirmez.
+`ChargeTrail.exe --self-test selftest.log` 40 sayaç, kayıt, not, CSV, USB bağlantısı, veri kurtarma ve uyumluluk kontrolünü çalıştırır. `ChargeTrail.exe --integration-test integration.log` ayrı geçici klasörde gerçek formun ileti döngüsüyle arka plan sayımı, kalıcı kayıt ve yedek kurtarma kontrollerini çalıştırır; TR/EN ekranlarını `ui-preview` altına render eder. Kullanıcı verilerini veya gerçek başlangıç kaydını değiştirmez.
 
 Windows API referansları: [Raw Input](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input), [uykuyu dışlayan saat](https://learn.microsoft.com/en-us/windows/win32/sysinfo/interrupt-time), [aygıtın bildirdiği ad](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-busreporteddevicedesc).

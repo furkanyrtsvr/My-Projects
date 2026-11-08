@@ -1,14 +1,12 @@
-# ChargeTrail v2.0.2 validation
+# ChargeTrail v2.0.3 validation
 
-Validated on Windows on 4 November 2026:
+Validated on Windows, 8 November 2026:
 
 - Framework C# compiler produced the Windows x64 executable without warnings.
-- 30 core checks passed: previous counter/archive checks plus resetting saved and unsaved timers, pausing at zero, preserving notes/settings/archives, deleting only manual trackers, and persisting deletion without recreating the example tracker.
-- Management integration checks exercised reset/delete with both confirmation and cancellation, plus cancelled exit preserving the running timer. Background-only mode hid the window and tray icon, counted time, and restored both when reopened.
-- Integration checks passed in an isolated temporary data folder: live counting, close-to-tray, background accumulation, periodic durable saves, restart state and backup recovery.
-- 12 repeated tab transitions preserved the same shell, sidebar buttons and window handle, with exactly one visible content page. Reselecting the current tab did not rebuild it.
-- TR/EN pages and the record/device/manual-tracker dialogs were rendered and visually inspected. Navigation rendering was checked after removing full-shell reconstruction.
+- 40 core checks passed, covering counter windows, pause/resume, session lock, JSON/CSV, archives, notes, manual reset/deletion and legacy compatibility.
+- Added checks for unplugging every USB input interface without removing tracked devices, manual counting while all devices are absent, and reconnecting the same device identity without resetting names or counters.
+- Storage checks cover migration choosing recorded data over an empty setup, persistent reload, pre-reset safety snapshots, recovery from corrupt/missing main files and refusing to silently initialize an already-used store after data loss.
+- UI integration checks run in a temporary data folder and cover close-to-tray, background-only counting/reopening, periodic saves, backup recovery, repeated tab changes and confirmed/cancelled reset/delete/exit.
+- Startup registration is read/written through StdRegProv under the current user's SID. Local deployment was verified independently through Win32_StartupCommand and a full-process restart using that exact configured command.
 
-The integration suite currently needs at least one local Raw Input device. CI runs the core suite, which supports an empty device list. Physical Bluetooth disconnect/reconnect, actual system sleep/wake and Windows sign-in startup were not repeated in this release. The app does not automatically detect an empty or charged battery.
-
-Run `build.ps1`, then the `--self-test` and `--integration-test` modes described in the README. Test reports, local data, build outputs and diagnostic screenshots are excluded from version control.
+A whole-PC restart was not automated. Integration tests expect at least one Raw Input device; GitHub Actions runs the hardware-independent core suite. Test modes do not change production data or startup registration. Personal device records, recovery copies and test reports are excluded from the repository and release package.
