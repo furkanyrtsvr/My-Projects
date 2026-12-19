@@ -4,4 +4,4 @@ Bu eklentinin başlangıç sürümü **1.1.0** olarak korundu. Etiketler `unit-c
 
 [Ortak sürüm ve kurulum ZIP rehberi](../../maintenance/docs/SURUMLEME.md)
 
-[Bu eklentinin yayınları](https://github.com/furkanyrtsvr/google-extensions/releases?q=unit-converter-v&expanded=true)
+[Bu eklentinin yayınları](https://github.com/furkanyrtsvr/My-Projects/tree/main/05-google-extensions/downloads/)

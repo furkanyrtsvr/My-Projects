@@ -1,6 +1,6 @@
 # ChargeTrail — Türkçe rehber
 
-[English](../README.md) · [Windows EXE indir](https://github.com/furkanyrtsvr/ChargeTrail/releases/latest)
+[English](../README.md) · [Windows EXE indir](https://github.com/furkanyrtsvr/My-Projects/tree/main/04-chargetrail/downloads/v2.0.3)
 
 Üreticinin söylediği pil süresini kendi kullanım koşullarınızla karşılaştırmak için bir şarj günlüğü tutun: tam şarjdan sonra ölçümü başlatın, cihazı kullanın ve pili bittiğini gözlemlediğinizde sonucu kaydedin. Her kayda 1000 Hz, 2.4 GHz, RGB kapalı gibi koşulları ekleyip sonraki şarj döngülerinde tekrar bakabilirsiniz.
 

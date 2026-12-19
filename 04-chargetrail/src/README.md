@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/ChargeTrail.svg" width="88" alt="ChargeTrail logo"></p>
 <h1 align="center">ChargeTrail</h1>
 <p align="center">A runtime journal for your gear. Track a charge, save the result, remember the conditions.</p>
-<p align="center"><a href="https://github.com/furkanyrtsvr/ChargeTrail/releases/latest">Download for Windows</a> · <a href="docs/README.tr.md">Türkçe kullanım rehberi</a></p>
+<p align="center"><a href="https://github.com/furkanyrtsvr/My-Projects/tree/main/04-chargetrail/downloads/v2.0.3">Download for Windows</a> · <a href="docs/README.tr.md">Türkçe kullanım rehberi</a></p>
 
 ![ChargeTrail overview](docs/images/overview.png)
 
@@ -15,7 +15,7 @@ Keep separate cards for a mouse, keyboard or other equipment. Attach details suc
 
 ## Download and run
 
-1. Open [the latest release](https://github.com/furkanyrtsvr/ChargeTrail/releases/latest).
+1. Open [the latest release](https://github.com/furkanyrtsvr/My-Projects/tree/main/04-chargetrail/downloads/v2.0.3).
 2. Download **ChargeTrail.exe**, or extract **ChargeTrail-windows-x64.zip**.
 3. Run the EXE on **Windows 10/11, 64 bit**. It uses Windows' **.NET Framework 4.8**; no Python, .NET SDK or installer is required.
 4. Pick **TR** or **EN** from the language selector. Your choice is saved.

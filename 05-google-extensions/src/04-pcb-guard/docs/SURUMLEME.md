@@ -4,4 +4,4 @@ Bu eklentinin başlangıç sürümü **1.0.1** olarak korundu. Etiketler `pcb-gu
 
 [Ortak sürüm ve kurulum ZIP rehberi](../../maintenance/docs/SURUMLEME.md)
 
-[Bu eklentinin yayınları](https://github.com/furkanyrtsvr/google-extensions/releases?q=pcb-guard-v&expanded=true)
+[Bu eklentinin yayınları](https://github.com/furkanyrtsvr/My-Projects/tree/main/05-google-extensions/downloads/)

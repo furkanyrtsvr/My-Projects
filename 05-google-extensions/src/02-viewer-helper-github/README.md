@@ -4,7 +4,7 @@ GitHub’da kaynak dosyalarını incelerken desteklenen dosyaları indirmeden ö
 
 İlk aktarımın kaynak tabanı: **1.1** · Chrome Manifest V3
 
-[Güncel GitHub sürümü ve kurulum ZIP’i](https://github.com/furkanyrtsvr/google-extensions/releases?q=viewer-helper-github-v&expanded=true)
+[Güncel GitHub sürümü ve kurulum ZIP’i](https://github.com/furkanyrtsvr/My-Projects/tree/main/05-google-extensions/downloads/)
 
 ## Özellikler
 

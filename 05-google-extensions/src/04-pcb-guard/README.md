@@ -4,7 +4,7 @@ PCB tasarımı sırasında sık kullanılan iz, via, açıklık ve empedans hesa
 
 İlk aktarımın kaynak tabanı: **1.0.0** · Chrome Manifest V3
 
-[Güncel GitHub sürümü ve kurulum ZIP’i](https://github.com/furkanyrtsvr/google-extensions/releases?q=pcb-guard-v&expanded=true)
+[Güncel GitHub sürümü ve kurulum ZIP’i](https://github.com/furkanyrtsvr/My-Projects/tree/main/05-google-extensions/downloads/)
 
 ## Özellikler
 

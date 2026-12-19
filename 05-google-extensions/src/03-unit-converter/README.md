@@ -4,7 +4,7 @@ Mühendislik birim dönüşümlerini ve temel elektronik yardımcılarını tara
 
 İlk aktarımın kaynak tabanı: **1.1** · Chrome Manifest V3
 
-[Güncel GitHub sürümü ve kurulum ZIP’i](https://github.com/furkanyrtsvr/google-extensions/releases?q=unit-converter-v&expanded=true)
+[Güncel GitHub sürümü ve kurulum ZIP’i](https://github.com/furkanyrtsvr/My-Projects/tree/main/05-google-extensions/downloads/)
 
 ## Özellikler
 
