@@ -1,0 +1,15 @@
+[submodule "01-sft-health/src"]
+	path = 01-sft-health/src
+	url = https://github.com/furkanyrtsvr/SFT_Healt.git
+[submodule "02-smart-home/src"]
+	path = 02-smart-home/src
+	url = https://github.com/furkanyrtsvr/Smart_Home_IoT_Project_Esp32_Kotlin.git
+[submodule "03-tm4c123g/src"]
+	path = 03-tm4c123g/src
+	url = https://github.com/furkanyrtsvr/TM4C123G.git
+[submodule "04-chargetrail/src"]
+	path = 04-chargetrail/src
+	url = https://github.com/furkanyrtsvr/ChargeTrail.git
+[submodule "05-google-extensions/src"]
+	path = 05-google-extensions/src
+	url = https://github.com/furkanyrtsvr/google-extensions.git
